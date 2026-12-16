@@ -123,7 +123,7 @@ class Kalman(Node):
             h = np.array([[d],[atan2(dy,dx)-theta]])
 
             Z = np.array([[self.tag.values[1]],[self.tag.values[2]]])
-            H = np.array([[-dx/d, -dy/d, 0], [-dy/q, dx/q, -1]])
+            H = np.array([[-dx/d, -dy/d, 0], [dy/q, -dx/q, -1]])
 
             K = self.P @ H.T @ pinv(H @ self.P @ H.T + self.R)
             self.X = self.X + K @ (Z - h)
