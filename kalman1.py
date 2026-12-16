@@ -110,6 +110,8 @@ class Kalman(Node):
             [0, 1,  v_k * self.dt * np.cos(theta)],
             [0, 0,  1]
         ])
+
+        theta = self.X[2, 0] # Actualisation theta après prédiction
  
         # Propagation incertitude
         self.P = G @ self.P @ G.T + self.Q

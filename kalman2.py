@@ -70,13 +70,12 @@ class Kalman(Node):
         self.X = np.array([[0.0], [0.0], [0.0]])
 
         # Incertitude initiale sur [position, vitesse]
-        self.P = np.array([[0.01, 0.0, 0.0],[0.0, 0.01, 0.0],[0.0,0.0,0.01]])
-        self.R = np.array([[0.1, 0.0],[0.0, 0.1]])
+        self.P = np.eye(3)*0.01 # matrice 3x3
+        self.R1 = np.diag([0.01, 0.001])
+        self.R2 = np.diag([0.01, 0.001, 0.01, 0.001])
         # Bruit
-        self.Q = np.array([[0.01, 0.0, 0.0],[0.0, 0.01, 0.0],[0.0, 0.0, 0.01]])
+        self.Q = np.eye(3)*0.01
         self.I = np.eye(3)
-
-        self.Xtag1 = np.array([[8.0], [0.0], [0.0]])
 
 
     #envoie une commande toutes les 50ms
@@ -110,24 +109,62 @@ class Kalman(Node):
             [0, 1,  v_k * self.dt * np.cos(theta)],
             [0, 0,  1]
         ])
+
+        theta = self.X[2, 0] # Actualisation theta après prédiction
  
         # Propagation incertitude
         self.P = G @ self.P @ G.T + self.Q
 
+        # Un message recu
         if self.tag_recept == True :
-            dx = self.Xtag1[0, 0] - self.X[0, 0]
-            dy = self.Xtag1[1, 0] - self.X[1, 0]
-            q = dx**2 + dy**2
-            d = sqrt(q)
 
-            h = np.array([[d],[atan2(dy,dx)-theta]])
+            # Nombre de tags actifs
+            nb_tag = self.nb_tags()
 
-            Z = np.array([[self.tag.values[1]],[self.tag.values[2]]])
-            H = np.array([[-dx/d, -dy/d, 0], [dy/q, -dx/q, -1]])
+            if nb_tag == 1 :
 
-            K = self.P @ H.T @ pinv(H @ self.P @ H.T + self.R)
-            self.X = self.X + K @ (Z - h)
-            self.P = (self.I - K @ H) @ self.P
+                # On recupere la position du bon tag
+                x, y = self.pos_tag(self.tag.values[0])
+                dx = x - self.X[0, 0]
+                dy = y - self.X[1, 0]
+                d = sqrt(dx**2 + dy**2)
+
+                h = np.array([[d],[atan2(dy,dx)-theta]])
+
+                Z = np.array([[self.tag.values[1]],[self.tag.values[2]]])
+                H = np.array([[-dx/d, -dy/d, 0], [dy/(d**2), -dx/(d**2), -1]])
+
+                K = self.P @ H.T @ pinv(H @ self.P @ H.T + self.R1)
+                y = Z - h
+                y[1, 0] = self.norm_angle(y[1, 0]) # Normalisation angle
+                self.X = self.X + K @ y
+                self.P = (self.I - K @ H) @ self.P
+
+            elif nb_tag == 2 :
+            
+                # On recupere la position du premier tag
+                x1, y1 = self.pos_tag(self.tag.values[0])
+                dx1 = x1 - self.X[0, 0]
+                dy1 = y1 - self.X[1, 0]
+                d1 = sqrt(dx1**2 + dy1**2)
+
+                # On recupere la position du deuxieme tag
+                x2, y2 = self.pos_tag(self.tag.values[3])
+                dx2 = x2 - self.X[0, 0]
+                dy2 = y2 - self.X[1, 0]
+                d2 = sqrt(dx2**2 + dy2**2)
+
+                h = np.array([[d1],[atan2(dy1,dx1)-theta],[d2],[atan2(dy2,dx2)-theta]])
+
+                Z = np.array([[self.tag.values[1]],[self.tag.values[2]],[self.tag.values[4]],[self.tag.values[5]]])
+                H = np.array([[-dx1/d1, -dy1/d1, 0], [dy1/(d1**2), -dx1/(d1**2), -1], [-dx2/d2, -dy2/d2, 0], [dy2/(d2**2), -dx2/(d2**2), -1]])
+
+                K = self.P @ H.T @ pinv(H @ self.P @ H.T + self.R2)
+                y = Z - h
+                y[1, 0] = self.norm_angle(y[1, 0])
+                y[3, 0] = self.norm_angle(y[3, 0])
+                self.X = self.X + K @ y
+                self.P = (self.I - K @ H) @ self.P
 
             self.tag_recept = False
 
@@ -137,6 +174,33 @@ class Kalman(Node):
 
         self.pub_estim.publish(self.estim)
 
+
+    def nb_tags(self) :
+        # Nombre d'infos recues
+        if (self.tag.values[0] != 0 and self.tag.values[3] != 0) :
+            return 2
+        elif (self.tag.values[0] != 0) :
+            return 1
+        else :
+            return 0
+
+    def pos_tag(self, tag_id) :
+        if (tag_id == 1) :
+            x = 8.0
+            y = 1.0
+            return x,y
+        elif (tag_id == 2) :
+            x = 16.0
+            y = 1.0
+            return x,y
+        else : # Ne devrait pas arriver
+            return None
+
+    # Normalisation angle
+    def norm_angle(self, a):
+        return atan2(np.sin(a), np.cos(a))
+
+        
 
     # récupération des informations de tag
     # dans self.tag.values on trouve [tag_id,dist,angle,tag_id2,dist2,angle2,0,0,0]
