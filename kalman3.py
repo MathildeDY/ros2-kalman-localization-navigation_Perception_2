@@ -196,7 +196,7 @@ class Kalman(Node):
                 y = Z - h
                 y[1, 0] = self.norm_angle(y[1, 0])
                 y[3, 0] = self.norm_angle(y[3, 0])
-                y[5, 0] = self.norm_angle(y[3, 0])
+                y[5, 0] = self.norm_angle(y[5, 0])
                 self.X = self.X + K @ y
                 self.P = (self.I - K @ H) @ self.P
 
@@ -205,6 +205,8 @@ class Kalman(Node):
         # Envoie X et Y estimes
         self.estim.pose.pose.position.x = self.X[0, 0]
         self.estim.pose.pose.position.y = self.X[1, 0]
+        self.estim.pose.pose.orientation.z = np.sin(self.X[2, 0] / 2.0)
+        self.estim.pose.pose.orientation.w = np.cos(self.X[2, 0] / 2.0)
 
         self.pub_estim.publish(self.estim)
 
